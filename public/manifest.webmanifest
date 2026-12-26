@@ -1,0 +1,10 @@
+{
+  "name": "Berdua di Kota",
+  "short_name": "Berdua di Kota",
+  "description": "Game 3D mobile Portrait co-op pasangan (Ojol & Penjaga Kantin SMP)",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a"
+}

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Berdua di Kota — 3D Mobile Portrait</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛵</text></svg>" />
+</head>
+<body>
+<div id="game-wrap">
+  <div id="stage">
+    <canvas id="glcanvas"></canvas>
+    <div id="labels-layer"></div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay">
+      <div class="load-card">
+        <div class="load-emoji">🛵❤️🍱</div>
+        <div class="load-title">Berdua di Kota</div>
+        <div class="load-sub" id="load-status">Memuat aset 3D Indonesia (asia-3d-assets)...</div>
+        <div class="load-bar-bg">
+          <div class="load-bar-fill" id="load-bar"></div>
+        </div>
+        <div class="load-pct" id="load-pct">0%</div>
+      </div>
+    </div>
+
+    <!-- Top HUD -->
+    <div id="top-hud">
+      <div class="hud-col">
+        <div class="pill">
+          <div class="hud-head">
+            <span id="role-label">🛵 Cowok (Ojol)</span>
+            <span id="clock-label">07:30</span>
+          </div>
+          <div class="money-row">💰 Rp <span id="money-label">150.000</span></div>
+        </div>
+        <div class="pill stats-pill">
+          <div class="stat-row">
+            <span>⚡</span>
+            <div class="bar-bg"><div id="bar-energy" class="bar-fill" style="width:92%;background:#4ade80;"></div></div>
+            <span>❤️</span>
+            <div class="bar-bg"><div id="bar-love" class="bar-fill" style="width:85%;background:#f472b6;"></div></div>
+          </div>
+          <div class="stat-row">
+            <span>⛽</span>
+            <div class="bar-bg bar-wide"><div id="bar-fuel" class="bar-fill" style="width:88%;background:#fbbf24;"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="minimap-wrap" title="Buka Peta GPS di HP">
+        <canvas id="minimap" width="120" height="120"></canvas>
+        <div id="fps-badge">-- FPS</div>
+      </div>
+    </div>
+
+    <div id="gps-banner">📍 <span id="gps-text">Memuat kota...</span></div>
+    <div id="toast"></div>
+
+    <div id="speedo">
+      <div class="val" id="speed-val">0</div>
+      <div class="unit">KM/J</div>
+    </div>
+
+    <div id="cam-hint">👆 Geser layar untuk putar kamera</div>
+
+    <!-- Bottom Touch Controls -->
+    <div id="controls-layer">
+      <div id="joy-zone">
+        <div id="joy-base">
+          <div id="joy-knob"></div>
+        </div>
+      </div>
+
+      <div id="right-actions">
+        <div class="btn-row" id="context-row">
+          <button class="act-btn pink" id="btn-bonceng" style="display:none;">❤️ Bonceng</button>
+          <button class="act-btn amber" id="btn-interact" style="display:none;">✨ Sapa</button>
+          <button class="act-btn primary" id="btn-mount" style="display:none;">🛵 Naik Motor</button>
+        </div>
+        <div class="btn-row" id="walk-row">
+          <button class="act-btn" id="btn-switch" title="Ganti Peran">🔄 Peran</button>
+          <button class="act-btn phone-btn" id="btn-phone" title="Buka HP In-Game">
+            📱<span class="notif-dot show" id="phone-dot">1</span>
+          </button>
+        </div>
+        <div class="btn-row" id="drive-row" style="display:none;align-items:flex-end;">
+          <button class="act-btn brake" id="btn-brake">REM</button>
+          <button class="act-btn gas" id="btn-gas">GAS</button>
+          <button class="act-btn phone-btn" id="btn-phone-drive" title="Buka HP In-Game">
+            📱<span class="notif-dot" id="phone-dot-2">1</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- In-Game Smartphone Overlay -->
+    <div id="phone-modal">
+      <div id="phone-shell">
+        <div class="phone-bar">
+          <span>📱 HP In-Game • Room #BERDUA</span>
+          <button class="phone-close" id="btn-close-phone">Tutup ✕</button>
+        </div>
+        <div class="phone-tabs">
+          <button class="phone-tab active" data-tab="chat">💬 Pasangan</button>
+          <button class="phone-tab" data-tab="map">🗺️ GPS Kota</button>
+          <button class="phone-tab" data-tab="opts">⚙️ Info & Tes</button>
+        </div>
+        <div class="phone-body" id="tab-chat">
+          <div class="chat-box" id="chat-list"></div>
+          <div class="quick-grid">
+            <button class="q-btn" data-ping="dimana">📍 Lagi di mana?</button>
+            <button class="q-btn" data-ping="jemput">🛵 Yuk boncengan!</button>
+            <button class="q-btn" data-ping="titip">🧋 Titip Tea Jus / Galon</button>
+            <button class="q-btn" data-ping="kangen">❤️ Kangen nih</button>
+          </div>
+        </div>
+        <div class="phone-body" id="tab-map" style="display:none;"></div>
+        <div class="phone-body" id="tab-opts" style="display:none;">
+          <div class="map-card">
+            <div>
+              <div class="title">Ganti Karakter Aktif</div>
+              <div class="sub">Uji peran Cowok (Ojol) atau Cewek (Kantin SMP)</div>
+            </div>
+            <button class="mini-btn green" id="opt-switch-role">Ganti</button>
+          </div>
+          <div class="map-card">
+            <div>
+              <div class="title">Ubah Waktu (Pagi–Malam)</div>
+              <div class="sub" id="opt-time-desc">Saat ini: Pagi Cerah</div>
+            </div>
+            <button class="mini-btn" id="opt-cycle-time">Ganti</button>
+          </div>
+          <div class="map-card">
+            <div>
+              <div class="title">Panggil Motor ke Dekatmu</div>
+              <div class="sub">Pindahkan motor ke sebelahmu</div>
+            </div>
+            <button class="mini-btn pink" id="opt-recall-bike">Panggil</button>
+          </div>
+          <div class="map-card">
+            <div>
+              <div class="title">Kredit Aset 3D</div>
+              <div class="sub">
+                Model 3D Indonesia dari <b>PandhuWibowo/asia-3d-assets</b> (CC BY 4.0) &amp;
+                karakter berbasis <b>Microsoft Rocketbox</b> (MIT).
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
