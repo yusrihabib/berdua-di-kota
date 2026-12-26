@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 // ============================================================================
-// 1. RENDERER, SCENE, HD LIGHTING & PMREM SKY ENVIRONMENT (IBL)
+// 1. RENDERER (1 UNIFIED RESOLUSI OPTIMAL & ENTENG DI HP KENTANG)
 // ============================================================================
 const canvas = document.getElementById('glcanvas');
 const stageEl = document.getElementById('stage');
@@ -13,27 +13,29 @@ const renderer = new THREE.WebGLRenderer({
   antialias: true,
   powerPreference: 'high-performance',
 });
-let isHD = true;
-const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// Single unified budget-phone friendly HD resolution cap (sharp yet ~45% lighter than 2x-3x DPR!)
+const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 0.86;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2('#9ad5f5', 0.0048);
+scene.fog = new THREE.FogExp2('#352d3d', 0.0068);
 
-const camera = new THREE.PerspectiveCamera(54, 390 / 844, 0.2, 260);
+// Widescreen cinematic FOV (50 deg in Landscape gives rich GTA-style depth!)
+const camera = new THREE.PerspectiveCamera(50, 844 / 390, 0.2, 240);
 
-// Bake a rich tropical outdoor sky/sun/ground cubemap via PMREMGenerator
-// so clearcoat paint (motor, helm, angkot) & glass reflect realistic sky light!
+// ============================================================================
+// 2. MOODY CINEMATIC PMREM ENVIRONMENT (IBL) & SKY DOME
+// ============================================================================
 const pmremGen = new THREE.PMREMGenerator(renderer);
 let envRenderTarget = null;
 function buildOutdoorEnvMap(zenithHex, horizonHex, groundHex, sunHex, sunDirVec) {
   const envScene = new THREE.Scene();
-  const skyGeo = new THREE.SphereGeometry(20, 24, 16);
+  const skyGeo = new THREE.SphereGeometry(20, 20, 14);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     uniforms: {
@@ -57,10 +59,10 @@ function buildOutdoorEnvMap(zenithHex, horizonHex, groundHex, sunHex, sunDirVec)
         vec3 d = normalize(vDir);
         vec3 col = d.y >= 0.0
           ? mix(uHorizon, uZenith, pow(d.y, 0.55))
-          : mix(uHorizon * 0.75, uGround, pow(-d.y, 0.6));
+          : mix(uHorizon * 0.55, uGround, pow(-d.y, 0.6));
         float sunAmt = max(dot(d, uSunDir), 0.0);
-        col += uSunCol * pow(sunAmt, 24.0) * 1.4;
-        col += uSunCol * pow(sunAmt, 180.0) * 3.5;
+        col += uSunCol * pow(sunAmt, 20.0) * 1.35;
+        col += uSunCol * pow(sunAmt, 160.0) * 3.0;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -74,17 +76,16 @@ function buildOutdoorEnvMap(zenithHex, horizonHex, groundHex, sunHex, sunDirVec)
   skyMat.dispose();
 }
 
-// Procedural Sky Dome (visible gradient sky + glowing sun halo + night stars)
 const skyUniforms = {
-  uZenith: { value: new THREE.Color('#1d6fd8') },
-  uHorizon: { value: new THREE.Color('#bde7ff') },
-  uGround: { value: new THREE.Color('#6b8e5a') },
-  uSunCol: { value: new THREE.Color('#fff1c2') },
-  uSunDir: { value: new THREE.Vector3(0.55, 0.65, 0.45).normalize() },
-  uNight: { value: 0.0 },
+  uZenith: { value: new THREE.Color('#131b36') },
+  uHorizon: { value: new THREE.Color('#b55c3c') },
+  uGround: { value: new THREE.Color('#1d202b') },
+  uSunCol: { value: new THREE.Color('#ffa857') },
+  uSunDir: { value: new THREE.Vector3(-0.75, 0.28, 0.52).normalize() },
+  uNight: { value: 0.25 },
 };
 const skyDome = new THREE.Mesh(
-  new THREE.SphereGeometry(200, 32, 20),
+  new THREE.SphereGeometry(195, 28, 18),
   new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -107,15 +108,15 @@ const skyDome = new THREE.Mesh(
       void main() {
         vec3 d = normalize(vDir);
         vec3 col = d.y >= 0.0
-          ? mix(uHorizon, uZenith, pow(d.y, 0.52))
-          : mix(uHorizon, uGround, clamp(-d.y * 4.0, 0.0, 1.0));
+          ? mix(uHorizon, uZenith, pow(d.y, 0.48))
+          : mix(uHorizon * 0.65, uGround, clamp(-d.y * 4.0, 0.0, 1.0));
         float sunAmt = max(dot(d, uSunDir), 0.0);
-        col += uSunCol * pow(sunAmt, 14.0) * 0.42 * (1.0 - uNight * 0.8);
-        col += uSunCol * smoothstep(0.9965, 0.9992, sunAmt) * 2.0 * (1.0 - uNight * 0.7);
-        if (uNight > 0.2 && d.y > 0.08) {
-          vec2 st = floor(d.xz / (d.y + 0.15) * 95.0);
-          float star = step(0.992, hash(st));
-          col += vec3(0.85, 0.92, 1.0) * star * uNight * smoothstep(0.08, 0.35, d.y);
+        col += uSunCol * pow(sunAmt, 12.0) * 0.45 * (1.0 - uNight * 0.75);
+        col += uSunCol * smoothstep(0.996, 0.999, sunAmt) * 1.9 * (1.0 - uNight * 0.7);
+        if (uNight > 0.15 && d.y > 0.1) {
+          vec2 st = floor(d.xz / (d.y + 0.15) * 90.0);
+          float star = step(0.991, hash(st));
+          col += vec3(0.85, 0.92, 1.0) * star * uNight * smoothstep(0.1, 0.4, d.y);
         }
         gl_FragColor = vec4(col, 1.0);
       }
@@ -124,93 +125,97 @@ const skyDome = new THREE.Mesh(
 );
 scene.add(skyDome);
 
-// Soft drifting 3D cloud clusters
-const cloudGroup = new THREE.Group();
+// Lightweight atmospheric clouds (low-poly, high mood)
 const cloudMat = new THREE.MeshStandardMaterial({
-  color: '#ffffff',
+  color: '#d99a78',
   roughness: 1.0,
   metalness: 0.0,
-  emissive: '#ffffff',
-  emissiveIntensity: 0.22,
+  emissive: '#3b2638',
+  emissiveIntensity: 0.35,
   transparent: true,
-  opacity: 0.88,
+  opacity: 0.72,
 });
 const cloudClusters = [];
-for (let i = 0; i < 14; i++) {
+for (let i = 0; i < 8; i++) {
   const cg = new THREE.Group();
-  const puffs = 3 + (i % 3);
-  for (let p = 0; p < puffs; p++) {
-    const r = 3.2 + ((i * 7 + p * 3) % 4) * 0.9;
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), cloudMat);
-    puff.position.set((p - 1) * 3.1, (p % 2) * 0.9, ((p * 2) % 3 - 1) * 1.4);
-    puff.scale.set(1.35, 0.55, 1.0);
+  for (let p = 0; p < 3; p++) {
+    const r = 3.8 + ((i * 5 + p * 3) % 3) * 1.1;
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), cloudMat);
+    puff.position.set((p - 1) * 3.5, (p % 2) * 0.8, ((p * 2) % 3 - 1) * 1.2);
+    puff.scale.set(1.5, 0.45, 1.0);
     cg.add(puff);
   }
-  const angle = (i / 14) * Math.PI * 2;
-  const dist = 55 + (i % 3) * 28;
-  cg.position.set(Math.cos(angle) * dist, 34 + (i % 4) * 5, Math.sin(angle) * dist);
-  cloudGroup.add(cg);
-  cloudClusters.push({ mesh: cg, speed: 0.45 + (i % 3) * 0.22 });
+  const angle = (i / 8) * Math.PI * 2;
+  const dist = 62 + (i % 2) * 28;
+  cg.position.set(Math.cos(angle) * dist, 34 + (i % 3) * 5, Math.sin(angle) * dist);
+  scene.add(cg);
+  cloudClusters.push({ mesh: cg, speed: 0.35 + (i % 3) * 0.15 });
 }
-scene.add(cloudGroup);
 
-// Main Lights (Directional Sun follows player tightly for razor-sharp shadows!)
-const hemiLight = new THREE.HemisphereLight('#d8f0ff', '#5b7548', 0.9);
+// Cinematic High-Contrast Lights + Tight 1024px Dynamic Shadow (sharp & budget-phone friendly!)
+const hemiLight = new THREE.HemisphereLight('#5e78ad', '#232730', 0.52);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight('#fff3db', 2.45);
+const sunLight = new THREE.DirectionalLight('#ffa860', 1.9);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.mapSize.set(1024, 1024);
 sunLight.shadow.camera.near = 4;
-sunLight.shadow.camera.far = 110;
-const SHADOW_EXTENT = 26;
+sunLight.shadow.camera.far = 96;
+const SHADOW_EXTENT = 19; // Tight frustum = super crisp shadows on lightweight 1024px map!
 sunLight.shadow.camera.left = -SHADOW_EXTENT;
 sunLight.shadow.camera.right = SHADOW_EXTENT;
 sunLight.shadow.camera.top = SHADOW_EXTENT;
 sunLight.shadow.camera.bottom = -SHADOW_EXTENT;
-sunLight.shadow.bias = -0.0004;
-sunLight.shadow.normalBias = 0.035;
+sunLight.shadow.bias = -0.00045;
+sunLight.shadow.normalBias = 0.032;
 scene.add(sunLight);
 scene.add(sunLight.target);
 
-// Subtle cool rim/fill light opposite the sun so shadowed sides never look muddy
-const fillLight = new THREE.DirectionalLight('#93c5fd', 0.42);
-fillLight.position.set(-28, 22, -24);
-scene.add(fillLight);
+// Cool cinematic rim light to carve silhouettes cleanly in moody dark scenes
+const rimLight = new THREE.DirectionalLight('#60a5fa', 0.38);
+rimLight.position.set(24, 16, -26);
+scene.add(rimLight);
 
-// Warm night streetlamps at crossroads & Rumah Kontrakan
-const nightLights = [];
+// Warm Streetlamps (keep PointLight count low for budget phones: 4 key lights + glowing bulbs!)
+const lampLights = [];
 const lampBulbs = [];
-for (const [lx, lz] of [[-6.5, -6.5], [6.5, -6.5], [-6.5, 6.5], [6.5, 6.5], [-16, -13.5], [14.5, -13]]) {
+const LAMP_POSITIONS = [
+  [-6.6, -6.6, true],
+  [6.6, -6.6, true],
+  [-6.6, 6.6, false],
+  [6.6, 6.6, true],
+  [-15.8, -13.6, true], // Rumah Kontrakan warm porch glow
+  [14.5, -13.2, false], // Kantin SMP warm glow
+];
+for (const [lx, lz, hasLight] of LAMP_POSITIONS) {
   const pole = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.08, 0.12, 5.2, 8),
-    new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.65, roughness: 0.35 })
+    new THREE.CylinderGeometry(0.07, 0.11, 5.2, 8),
+    new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.7, roughness: 0.35 })
   );
   pole.position.set(lx, 2.6, lz);
-  pole.castShadow = true;
   scene.add(pole);
 
   const bulbMat = new THREE.MeshStandardMaterial({
-    color: '#fef08a',
-    emissive: '#fbbf24',
-    emissiveIntensity: 0.25,
+    color: '#ffe599',
+    emissive: '#ffad33',
+    emissiveIntensity: 1.9,
     roughness: 0.2,
   });
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), bulbMat);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), bulbMat);
   bulb.position.set(lx, 5.25, lz);
   scene.add(bulb);
   lampBulbs.push(bulbMat);
 
-  if (Math.abs(lx) < 18) {
-    const pt = new THREE.PointLight('#ffcf70', 0, 18, 1.8);
-    pt.position.set(lx, 5.0, lz);
+  if (hasLight) {
+    const pt = new THREE.PointLight('#ffbd59', 11.0, 22, 1.7);
+    pt.position.set(lx, 4.9, lz);
     scene.add(pt);
-    nightLights.push(pt);
+    lampLights.push(pt);
   }
 }
 
 // ============================================================================
-// 2. HD PROCEDURAL PBR TEXTURES (Asphalt, Grass, Paving Block, Curbs)
+// 3. MOODY HD PROCEDURAL PBR TEXTURES (Satin Dark Asphalt, Paving, Grass)
 // ============================================================================
 function makeCanvasTex(size, drawFn, repeatX = 1, repeatY = 1, isColor = true) {
   const c = document.createElement('canvas');
@@ -226,41 +231,39 @@ function makeCanvasTex(size, drawFn, repeatX = 1, repeatY = 1, isColor = true) {
   return tex;
 }
 
-// 1) Rich Tropical Grass Texture
+// Richer darker tropical grass (never neon!)
 const grassTex = makeCanvasTex(512, (ctx, s) => {
-  ctx.fillStyle = '#4e7c3d';
+  ctx.fillStyle = '#335229';
   ctx.fillRect(0, 0, s, s);
-  for (let i = 0; i < 4500; i++) {
+  for (let i = 0; i < 4200; i++) {
     const x = Math.random() * s, y = Math.random() * s;
     const shade = Math.random();
-    ctx.fillStyle = shade > 0.66 ? '#5e8f48' : shade > 0.33 ? '#436e34' : '#6b9449';
+    ctx.fillStyle = shade > 0.66 ? '#3f6333' : shade > 0.33 ? '#294421' : '#4a6b36';
     ctx.fillRect(x, y, 2 + Math.random() * 4, 2 + Math.random() * 5);
   }
-  for (let i = 0; i < 160; i++) {
-    ctx.fillStyle = 'rgba(130, 165, 80, 0.14)';
+  for (let i = 0; i < 140; i++) {
+    ctx.fillStyle = 'rgba(20, 35, 18, 0.22)';
     ctx.beginPath();
     ctx.arc(Math.random() * s, Math.random() * s, 12 + Math.random() * 24, 0, Math.PI * 2);
     ctx.fill();
   }
 }, 24, 24, true);
 
-// 2) Realistic Indonesian Asphalt Texture + Bump Map
+// Deep damp-satin Indonesian asphalt texture (catches dusk & lamp reflections!)
 const asphaltTex = makeCanvasTex(512, (ctx, s) => {
-  ctx.fillStyle = '#2d333d';
+  ctx.fillStyle = '#1b1f27';
   ctx.fillRect(0, 0, s, s);
-  // Subtle tire wear lanes
   const g1 = ctx.createLinearGradient(0, 0, s, 0);
-  g1.addColorStop(0.0, 'rgba(0,0,0,0.12)');
-  g1.addColorStop(0.25, 'rgba(0,0,0,0.03)');
-  g1.addColorStop(0.5, 'rgba(255,255,255,0.03)');
-  g1.addColorStop(0.75, 'rgba(0,0,0,0.03)');
-  g1.addColorStop(1.0, 'rgba(0,0,0,0.12)');
+  g1.addColorStop(0.0, 'rgba(0,0,0,0.22)');
+  g1.addColorStop(0.25, 'rgba(255,255,255,0.03)');
+  g1.addColorStop(0.5, 'rgba(0,0,0,0.08)');
+  g1.addColorStop(0.75, 'rgba(255,255,255,0.03)');
+  g1.addColorStop(1.0, 'rgba(0,0,0,0.22)');
   ctx.fillStyle = g1;
   ctx.fillRect(0, 0, s, s);
-  // Asphalt aggregate speckles
-  for (let i = 0; i < 12000; i++) {
+  for (let i = 0; i < 11000; i++) {
     const x = Math.random() * s, y = Math.random() * s;
-    const v = 32 + Math.floor(Math.random() * 48);
+    const v = 22 + Math.floor(Math.random() * 36);
     ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
     ctx.fillRect(x, y, 2, 2);
   }
@@ -270,64 +273,63 @@ const asphaltCrossTex = asphaltTex.clone();
 asphaltCrossTex.repeat.set(24, 2);
 asphaltCrossTex.needsUpdate = true;
 
-// 3) Indonesian Paving Block / Konblok Courtyard Texture
+// Moody warm-gray Indonesian paving block
 const pavingTex = makeCanvasTex(512, (ctx, s) => {
-  ctx.fillStyle = '#9ca3af';
+  ctx.fillStyle = '#5e6573';
   ctx.fillRect(0, 0, s, s);
   const bw = 64, bh = 32;
   for (let row = 0; row < s / bh; row++) {
     const off = (row % 2) * (bw / 2);
     for (let col = -1; col <= s / bw + 1; col++) {
       const x = col * bw + off, y = row * bh;
-      const tone = 165 + Math.floor((Math.sin(row * 12.9 + col * 78.2) * 0.5 + 0.5) * 28);
-      ctx.fillStyle = `rgb(${tone},${tone - 2},${tone - 7})`;
+      const tone = 112 + Math.floor((Math.sin(row * 12.9 + col * 78.2) * 0.5 + 0.5) * 26);
+      ctx.fillStyle = `rgb(${tone},${tone - 3},${tone - 8})`;
       ctx.fillRect(x + 2, y + 2, bw - 4, bh - 4);
-      ctx.fillStyle = 'rgba(255,255,255,0.15)';
+      ctx.fillStyle = 'rgba(255,255,255,0.10)';
       ctx.fillRect(x + 2, y + 2, bw - 4, 3);
     }
   }
-  for (let i = 0; i < 3000; i++) {
-    ctx.fillStyle = 'rgba(30,41,59,0.08)';
+  for (let i = 0; i < 2800; i++) {
+    ctx.fillStyle = 'rgba(15,23,42,0.14)';
     ctx.fillRect(Math.random() * s, Math.random() * s, 2, 2);
   }
 }, 6, 6, true);
 
-// 4) Indonesian Sidewalk + Kanstin (Black-White Curb) Texture
+// Sidewalk + Kanstin Black-White Curb (slightly weathered so it never glares white!)
 const sidewalkTex = makeCanvasTex(256, (ctx, s) => {
-  ctx.fillStyle = '#cbd5e1';
+  ctx.fillStyle = '#8b95a5';
   ctx.fillRect(0, 0, s, s);
-  ctx.strokeStyle = '#94a3b8';
+  ctx.strokeStyle = '#64748b';
   ctx.lineWidth = 3;
   for (let i = 0; i <= s; i += 64) {
     ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(s, i); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, s); ctx.stroke();
   }
-  // Kanstin black/white stripes along edge
   for (let y = 0; y < s; y += 64) {
-    ctx.fillStyle = (y / 64) % 2 === 0 ? '#f8fafc' : '#1e293b';
+    ctx.fillStyle = (y / 64) % 2 === 0 ? '#cbd5e1' : '#111827';
     ctx.fillRect(0, y, 22, 64);
     ctx.fillRect(s - 22, y, 22, 64);
   }
 }, 1, 14, true);
 
 const sidewalkHorizTex = makeCanvasTex(256, (ctx, s) => {
-  ctx.fillStyle = '#cbd5e1';
+  ctx.fillStyle = '#8b95a5';
   ctx.fillRect(0, 0, s, s);
-  ctx.strokeStyle = '#94a3b8';
+  ctx.strokeStyle = '#64748b';
   ctx.lineWidth = 3;
   for (let i = 0; i <= s; i += 64) {
     ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(s, i); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, s); ctx.stroke();
   }
   for (let x = 0; x < s; x += 64) {
-    ctx.fillStyle = (x / 64) % 2 === 0 ? '#f8fafc' : '#1e293b';
+    ctx.fillStyle = (x / 64) % 2 === 0 ? '#cbd5e1' : '#111827';
     ctx.fillRect(x, 0, 64, 22);
     ctx.fillRect(x, s - 22, 64, 22);
   }
 }, 14, 1, true);
 
 // ============================================================================
-// 3. WORLD GROUND, TEXTURED ROADS, COURTYARDS & COLLIDERS
+// 4. WORLD GROUND, SATIN ROADS, COURTYARDS & LANDMARK DETAILS
 // ============================================================================
 const WORLD_LIMIT = 58;
 const colliders = [];
@@ -343,23 +345,23 @@ function addTexturedBox(w, h, d, mat, x, y, z, receive = true, cast = false) {
 function addColorBox(w, h, d, color, x, y, z, receive = true, cast = false) {
   return addTexturedBox(
     w, h, d,
-    new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0.05 }),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0.06 }),
     x, y, z, receive, cast
   );
 }
 
-// Tropical Grass Base
-addTexturedBox(180, 0.4, 180, new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.95, metalness: 0.0 }), 0, -0.2, 0, true, false);
+// Grass Base
+addTexturedBox(180, 0.4, 180, new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.94, metalness: 0.0 }), 0, -0.2, 0, true, false);
 
-// Textured Asphalt Crossroads
-const roadNS = new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.86, metalness: 0.04 });
-const roadEW = new THREE.MeshStandardMaterial({ map: asphaltCrossTex, roughness: 0.86, metalness: 0.04 });
+// Damp-Satin Asphalt Crossroads (catches subtle golden-hour & night sky shimmer!)
+const roadNS = new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.44, metalness: 0.14, envMapIntensity: 1.25 });
+const roadEW = new THREE.MeshStandardMaterial({ map: asphaltCrossTex, roughness: 0.44, metalness: 0.14, envMapIntensity: 1.25 });
 addTexturedBox(9.6, 0.05, 128, roadNS, 0, 0.015, 0, true, false);
 addTexturedBox(128, 0.05, 9.6, roadEW, 0, 0.017, 0, true, false);
 
-// Textured Sidewalks with Indonesian Kanstin Curbs
-const swNS = new THREE.MeshStandardMaterial({ map: sidewalkTex, roughness: 0.82, metalness: 0.04 });
-const swEW = new THREE.MeshStandardMaterial({ map: sidewalkHorizTex, roughness: 0.82, metalness: 0.04 });
+// Sidewalks with Kanstin Curbs
+const swNS = new THREE.MeshStandardMaterial({ map: sidewalkTex, roughness: 0.78, metalness: 0.04 });
+const swEW = new THREE.MeshStandardMaterial({ map: sidewalkHorizTex, roughness: 0.78, metalness: 0.04 });
 for (const s of [-5.8, 5.8]) {
   addTexturedBox(1.8, 0.12, 52, swNS, s, 0.05, -32, true, false);
   addTexturedBox(1.8, 0.12, 52, swNS, s, 0.05, 32, true, false);
@@ -367,8 +369,8 @@ for (const s of [-5.8, 5.8]) {
   addTexturedBox(52, 0.12, 1.8, swEW, 32, 0.05, s, true, false);
 }
 
-// White road dashes & zebra crossings
-const paintMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.78 });
+// Weathered Road Markings & Zebra Crossings
+const paintMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.65 });
 for (let i = -52; i <= 52; i += 6) {
   if (Math.abs(i) < 7) continue;
   addTexturedBox(0.2, 0.015, 2.5, paintMat, 0, 0.046, i, true, false);
@@ -379,18 +381,18 @@ for (let z = -3.6; z <= 3.6; z += 1.2) {
   for (const zx of [-6.2, 6.2]) addTexturedBox(0.48, 0.015, 2.0, paintMat, z, 0.047, zx, true, false);
 }
 
-// Paving-Block Courtyards for the 5 City Zones
-const pavingMat = new THREE.MeshStandardMaterial({ map: pavingTex, roughness: 0.88, metalness: 0.02 });
-addTexturedBox(20, 0.08, 18, pavingMat, -18, 0.03, -18, true, false); // Rumah Kontrakan
-addTexturedBox(26, 0.08, 24, pavingMat, 22, 0.03, -20, true, false);  // Sekolah SMP & Kantin
-addTexturedBox(24, 0.08, 18, pavingMat, -19, 0.03, 18, true, false);  // Warung & Minimarket
-addTexturedBox(18, 0.08, 16, pavingMat, 18, 0.03, 18, true, false);   // Kopi Tuku
-addTexturedBox(26, 0.08, 20, pavingMat, 22, 0.03, 39, true, false);   // SPBU
+// Paving-Block Courtyards
+const pavingMat = new THREE.MeshStandardMaterial({ map: pavingTex, roughness: 0.76, metalness: 0.05 });
+addTexturedBox(20, 0.08, 18, pavingMat, -18, 0.03, -18, true, false);
+addTexturedBox(26, 0.08, 24, pavingMat, 22, 0.03, -20, true, false);
+addTexturedBox(24, 0.08, 18, pavingMat, -19, 0.03, 18, true, false);
+addTexturedBox(18, 0.08, 16, pavingMat, 18, 0.03, 18, true, false);
+addTexturedBox(26, 0.08, 20, pavingMat, 22, 0.03, 39, true, false);
 
 // Indonesian Flagpole & SMP Gate Archway
 const pole = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.07, 0.1, 7.6, 12),
-  new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.75, roughness: 0.22 })
+  new THREE.CylinderGeometry(0.07, 0.1, 7.6, 10),
+  new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.75, roughness: 0.25 })
 );
 pole.position.set(20.5, 3.8, -17);
 pole.castShadow = true;
@@ -399,38 +401,37 @@ colliders.push({ minX: 20.1, maxX: 20.9, minZ: -17.4, maxZ: -16.6 });
 
 const flagGroup = new THREE.Group();
 flagGroup.position.set(20.5, 6.95, -17);
-const flagRed = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.55, 0.06), new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.68 }));
+const flagRed = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.55, 0.06), new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.68 }));
 flagRed.position.set(1.0, 0.28, 0);
-const flagWhite = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.55, 0.06), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.68 }));
+const flagWhite = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.55, 0.06), new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.68 }));
 flagWhite.position.set(1.0, -0.27, 0);
 flagGroup.add(flagRed, flagWhite);
 scene.add(flagGroup);
 
-// SMP Gate Arch with painted SMP sign
-addColorBox(0.5, 3.4, 0.5, '#1d4ed8', 11.2, 1.7, -8.5, true, true);
-addColorBox(0.5, 3.4, 0.5, '#1d4ed8', 17.8, 1.7, -8.5, true, true);
+addColorBox(0.5, 3.4, 0.5, '#1e3a8a', 11.2, 1.7, -8.5, true, true);
+addColorBox(0.5, 3.4, 0.5, '#1e3a8a', 17.8, 1.7, -8.5, true, true);
 const smpSignTex = makeCanvasTex(512, (ctx, s) => {
-  ctx.fillStyle = '#1e3a8a';
+  ctx.fillStyle = '#172554';
   ctx.fillRect(0, 0, s, s);
-  ctx.strokeStyle = '#fbbf24';
+  ctx.strokeStyle = '#f59e0b';
   ctx.lineWidth = 14;
   ctx.strokeRect(14, 14, s - 28, s - 28);
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = '#f8fafc';
   ctx.font = 'bold 74px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('SMP NEGERI 1', s / 2, s * 0.42);
-  ctx.fillStyle = '#fde047';
+  ctx.fillStyle = '#fbbf24';
   ctx.font = 'bold 42px system-ui, sans-serif';
   ctx.fillText('KANTIN & SEKOLAH', s / 2, s * 0.72);
 }, 1, 1, true);
 const smpArch = new THREE.Mesh(
   new THREE.BoxGeometry(7.2, 0.95, 0.55),
   [
-    new THREE.MeshStandardMaterial({ color: '#1e3a8a' }),
-    new THREE.MeshStandardMaterial({ color: '#1e3a8a' }),
-    new THREE.MeshStandardMaterial({ color: '#1e3a8a' }),
-    new THREE.MeshStandardMaterial({ color: '#1e3a8a' }),
+    new THREE.MeshStandardMaterial({ color: '#172554' }),
+    new THREE.MeshStandardMaterial({ color: '#172554' }),
+    new THREE.MeshStandardMaterial({ color: '#172554' }),
+    new THREE.MeshStandardMaterial({ color: '#172554' }),
     new THREE.MeshStandardMaterial({ map: smpSignTex, roughness: 0.45 }),
     new THREE.MeshStandardMaterial({ map: smpSignTex, roughness: 0.45 }),
   ]
@@ -442,14 +443,14 @@ colliders.push({ minX: 10.8, maxX: 11.6, minZ: -8.9, maxZ: -8.1 });
 colliders.push({ minX: 17.4, maxX: 18.2, minZ: -8.9, maxZ: -8.1 });
 
 // ============================================================================
-// 4. ZONES, STATE, CHARACTERS, MOTORCYCLE & TRAFFIC
+// 5. ZONES, STATE, CHARACTERS, MOTORCYCLE (WITH HEADLIGHT!) & TRAFFIC
 // ============================================================================
 const ZONES = [
-  { id: 'rumah',  name: 'Rumah Kontrakan',     sub: 'Tidur, makan & ganti baju',        x: -16,  z: -11.5, color: '#f59e0b' },
-  { id: 'kantin', name: 'Sekolah SMP & Kantin', sub: 'Kantin jajanan & antar-jemput',   x: 14.5, z: -12.0, color: '#3b82f6' },
-  { id: 'warung', name: 'Warung & Minimarket',  sub: 'Beli stok kantin, galon & gas',   x: -15,  z: 11.8,  color: '#10b981' },
-  { id: 'kopi',   name: 'Kopi Tuku',            sub: 'Order ojol & nongkrong sore',     x: 18.5, z: 11.8,  color: '#d97706' },
-  { id: 'spbu',   name: 'SPBU & Jalan Kota',    sub: 'Isi bensin motor',                x: 13.5, z: 38.5,  color: '#ef4444' },
+  { id: 'rumah',  name: 'Rumah Kontrakan',     sub: 'Tidur, makan & ganti baju',      x: -16,  z: -11.5, color: '#f59e0b' },
+  { id: 'kantin', name: 'Sekolah SMP & Kantin', sub: 'Kantin jajanan & antar-jemput', x: 14.5, z: -12.0, color: '#3b82f6' },
+  { id: 'warung', name: 'Warung & Minimarket',  sub: 'Beli stok kantin, galon & gas', x: -15,  z: 11.8,  color: '#10b981' },
+  { id: 'kopi',   name: 'Kopi Tuku',            sub: 'Order ojol & nongkrong sore',   x: 18.5, z: 11.8,  color: '#d97706' },
+  { id: 'spbu',   name: 'SPBU & Jalan Kota',    sub: 'Isi bensin motor',              x: 13.5, z: 38.5,  color: '#ef4444' },
 ];
 
 const state = {
@@ -459,7 +460,7 @@ const state = {
   energy: 92,
   love: 85,
   fuel: 88,
-  timeMinutes: 7 * 60 + 30,
+  timeMinutes: 17 * 60 + 20, // Default Senja Cinematic!
   timePreset: 0,
   gpsTargetId: 'kantin',
   riding: false,
@@ -487,19 +488,30 @@ const bike = {
 bike.root.add(bike.visual);
 scene.add(bike.root);
 
+// Cinematic warm motorcycle headlight (illuminates the dark satin asphalt ahead!)
+const bikeHeadlight = new THREE.PointLight('#ffe2a8', 9.0, 15, 1.6);
+bikeHeadlight.position.set(0, 0.95, 1.8);
+bike.visual.add(bikeHeadlight);
+const bikeGlow = new THREE.Mesh(
+  new THREE.SphereGeometry(0.11, 8, 6),
+  new THREE.MeshBasicMaterial({ color: '#fff3c4' })
+);
+bikeGlow.position.set(0, 0.92, 0.72);
+bike.visual.add(bikeGlow);
+
 const partnerAI = { targetX: -16.8, targetZ: -12.0, mode: 'idle' };
 const trafficCars = [];
 
 const beaconGroup = new THREE.Group();
 const beaconRing = new THREE.Mesh(
-  new THREE.RingGeometry(0.9, 1.35, 28),
+  new THREE.RingGeometry(0.9, 1.35, 24),
   new THREE.MeshBasicMaterial({ color: '#3b82f6', side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
 );
 beaconRing.rotation.x = -Math.PI / 2;
 beaconRing.position.y = 0.12;
 const beaconDiamond = new THREE.Mesh(
-  new THREE.OctahedronGeometry(0.4),
-  new THREE.MeshStandardMaterial({ color: '#3b82f6', emissive: '#3b82f6', emissiveIntensity: 0.75, roughness: 0.2 })
+  new THREE.OctahedronGeometry(0.38),
+  new THREE.MeshStandardMaterial({ color: '#3b82f6', emissive: '#3b82f6', emissiveIntensity: 0.95, roughness: 0.2 })
 );
 beaconDiamond.position.y = 3.2;
 beaconGroup.add(beaconRing, beaconDiamond);
@@ -507,19 +519,19 @@ scene.add(beaconGroup);
 
 const heartMesh = new THREE.Mesh(
   new THREE.OctahedronGeometry(0.25),
-  new THREE.MeshStandardMaterial({ color: '#f43f5e', emissive: '#f43f5e', emissiveIntensity: 0.9, roughness: 0.2 })
+  new THREE.MeshStandardMaterial({ color: '#f43f5e', emissive: '#f43f5e', emissiveIntensity: 1.0, roughness: 0.2 })
 );
 heartMesh.visible = false;
 scene.add(heartMesh);
 
 const cam = {
-  yaw: 1.32, pitch: 0.34, dist: 6.6,
-  target: new THREE.Vector3(-14.8, 1.4, -11.4),
+  yaw: 1.32, pitch: 0.28, dist: 5.8,
+  target: new THREE.Vector3(-14.8, 1.38, -11.4),
   dragging: false, dragId: null, lastX: 0, lastY: 0, idleSinceDrag: 5,
 };
 
 // ============================================================================
-// 5. TWO-STAGE FAST PROGRESSIVE GLB LOADER (Core first -> Stream city live!)
+// 6. FAST TWO-STAGE PROGRESSIVE GLB LOADER
 // ============================================================================
 const loader = new GLTFLoader();
 const CORE_ASSETS = [
@@ -552,21 +564,18 @@ const BG_ASSETS = [
 
 const loadedGltfs = {};
 
-function enhancePBR(obj) {
+function enhancePBR(obj, cast = true) {
   obj.traverse((child) => {
     if (!child.isMesh) return;
-    child.castShadow = true;
+    child.castShadow = cast;
     child.receiveShadow = true;
     const mats = Array.isArray(child.material) ? child.material : [child.material];
     for (const m of mats) {
       if (!m) continue;
-      if (m.map) {
-        m.map.colorSpace = THREE.SRGBColorSpace;
-        m.map.anisotropy = maxAniso;
-      }
+      if (m.map) { m.map.colorSpace = THREE.SRGBColorSpace; m.map.anisotropy = maxAniso; }
       if (m.normalMap) m.normalMap.anisotropy = maxAniso;
       if (m.roughnessMap) m.roughnessMap.anisotropy = maxAniso;
-      if ('envMapIntensity' in m) m.envMapIntensity = 1.15;
+      if ('envMapIntensity' in m) m.envMapIntensity = 1.25;
     }
   });
 }
@@ -584,11 +593,11 @@ function normalizeModel(obj, centerXZ = true) {
   return wrapper;
 }
 
-function placeStatic(key, x, z, rotY = 0, scale = 1, collide = false, shrinkCollider = 0.25, y = 0.06) {
+function placeStatic(key, x, z, rotY = 0, scale = 1, collide = false, shrinkCollider = 0.25, y = 0.06, cast = true) {
   const gltf = loadedGltfs[key];
   if (!gltf) return null;
   const clone = gltf.scene.clone(true);
-  enhancePBR(clone);
+  enhancePBR(clone, cast);
   const wrapped = normalizeModel(clone, true);
   wrapped.scale.setScalar(scale);
   wrapped.rotation.y = rotY;
@@ -612,7 +621,7 @@ function setupCharacter(charObj, gltfKey) {
   const gltf = loadedGltfs[gltfKey];
   if (!gltf) return;
   const model = gltf.scene;
-  enhancePBR(model);
+  enhancePBR(model, true);
   const wrapped = normalizeModel(model, true);
   charObj.root.add(wrapped);
   charObj.modelWrap = wrapped;
@@ -639,27 +648,25 @@ function playAnim(charObj, name) {
 function mountCoreScene() {
   setupCharacter(chars.cowok, 'ojol_rider');
   setupCharacter(chars.cewek, 'cewek');
-  // Share identical Rocketbox 'sit' clip so female partner sits naturally when boncengan!
   const sitClip = loadedGltfs.ojol_rider?.animations?.find((c) => c.name.toLowerCase() === 'sit');
   if (sitClip && chars.cewek.mixer && !chars.cewek.actions.sit) {
     chars.cewek.actions.sit = chars.cewek.mixer.clipAction(sitClip.clone());
   }
 
   const motorScene = loadedGltfs.motor.scene;
-  enhancePBR(motorScene);
+  enhancePBR(motorScene, true);
   motorScene.traverse((n) => {
     if ((n.name || '').toLowerCase().includes('wheel')) bike.wheels.push(n);
   });
   bike.visual.add(normalizeModel(motorScene, true));
 
-  // Rumah Kontrakan Berdua (ready on frame 1!)
-  placeStatic('kampung_house', -19.5, -20.5, 0, 1, true, 0.45, 0.06);
+  placeStatic('kampung_house', -19.5, -20.5, 0, 1, true, 0.45, 0.06, true);
 }
 
 function mountStreamedAsset(key) {
   if (key === 'delivery_bag') {
     const bagClone = loadedGltfs.delivery_bag.scene.clone(true);
-    enhancePBR(bagClone);
+    enhancePBR(bagClone, true);
     const bagWrap = normalizeModel(bagClone, true);
     bagWrap.scale.setScalar(0.85);
     bagWrap.position.set(0, 0.82, -0.66);
@@ -669,10 +676,9 @@ function mountStreamedAsset(key) {
   } else if (key === 'warung') {
     placeStatic('warung', 14.5, -15.6, 0, 1.05, true, 0.35);
     placeStatic('warung', -11.8, 17.5, Math.PI, 1.0, true, 0.35);
-    // Colorful gorengan tray & hanging ciki strips at Kantin SMP
-    addColorBox(0.95, 0.16, 0.55, '#d97706', 15.9, 0.98, -13.6, false, true);
-    ['#ef4444', '#facc15', '#22c55e', '#f97316'].forEach((col, i) => {
-      addColorBox(0.22, 0.72, 0.12, col, 13.1 + i * 0.35, 2.08, -13.45, false, true);
+    addColorBox(0.95, 0.16, 0.55, '#b45309', 15.9, 0.98, -13.6, false, false);
+    ['#dc2626', '#eab308', '#16a34a', '#ea580c'].forEach((col, i) => {
+      addColorBox(0.22, 0.72, 0.12, col, 13.1 + i * 0.35, 2.08, -13.45, false, false);
     });
   } else if (key === 'shophouse') {
     placeStatic('shophouse', 22.0, -26.5, 0, 0.9, true, 0.4);
@@ -686,52 +692,47 @@ function mountStreamedAsset(key) {
   } else if (key === 'fuel_station') {
     placeStatic('fuel_station', 22.5, 40.0, -Math.PI / 2, 1.0, true, 0.5);
   } else if (key === 'traffic_light') {
-    placeStatic('traffic_light', -6.8, -6.8, 0, 1.0, false, 0, 0.05);
-    placeStatic('traffic_light', 6.8, 6.8, Math.PI, 1.0, false, 0, 0.05);
+    placeStatic('traffic_light', -6.8, -6.8, 0, 1.0, false, 0, 0.05, false);
+    placeStatic('traffic_light', 6.8, 6.8, Math.PI, 1.0, false, 0, 0.05, false);
   } else if (key === 'coconut_palm') {
     const palms = [[-9.5, -16.8], [8.8, -15.8], [-9.5, 10.5], [9.8, 10.5], [-31, -16], [33, -12], [-31, 16], [33, 24]];
     for (const [px, pz] of palms) {
-      placeStatic('coconut_palm', px, pz, px * 0.7, 0.85, false, 0, 0.02);
+      placeStatic('coconut_palm', px, pz, px * 0.7, 0.85, false, 0, 0.02, true);
       colliders.push({ minX: px - 0.55, maxX: px + 0.55, minZ: pz - 0.55, maxZ: pz + 0.55 });
     }
   } else if (key === 'banana_plant') {
     for (const [bx, bz] of [[-25, -15], [-10, -24], [28, -14], [11, 22], [-10, 25]]) {
-      placeStatic('banana_plant', bx, bz, bz * 0.5, 0.8, false, 0, 0.02);
+      placeStatic('banana_plant', bx, bz, bz * 0.5, 0.8, false, 0, 0.02, false);
     }
   } else if (key === 'plastic_chair') {
-    placeStatic('plastic_chair', -16.5, -14.2, 0.3);
-    placeStatic('plastic_chair', -15.3, -14.2, -0.3);
-    placeStatic('plastic_chair', 16.2, 13.5, 0.4);
-    placeStatic('plastic_chair', 17.4, 13.5, -0.4);
-    placeStatic('plastic_chair', 20.4, 13.5, 0.4);
-    placeStatic('plastic_chair', 21.6, 13.5, -0.4);
+    for (const [cx, cz, cr] of [[-16.5,-14.2,0.3],[-15.3,-14.2,-0.3],[16.2,13.5,0.4],[17.4,13.5,-0.4],[20.4,13.5,0.4],[21.6,13.5,-0.4]]) {
+      placeStatic('plastic_chair', cx, cz, cr, 1, false, 0, 0.06, false);
+    }
   } else if (key === 'plastic_stool') {
-    placeStatic('plastic_stool', 13.3, -12.6);
-    placeStatic('plastic_stool', 14.5, -12.6);
-    placeStatic('plastic_stool', 15.7, -12.6);
+    for (const sx of [13.3, 14.5, 15.7]) placeStatic('plastic_stool', sx, -12.6, 0, 1, false, 0, 0.06, false);
   } else if (key === 'store_shelf') {
-    placeStatic('store_shelf', 11.6, -15.0, Math.PI / 2, 1.0, true, 0.1);
+    placeStatic('store_shelf', 11.6, -15.0, Math.PI / 2, 1.0, true, 0.1, 0.06, false);
   } else if (key === 'water_gallon') {
-    placeStatic('water_gallon', -13.8, -14.5, 0, 1.15);
-    placeStatic('water_gallon', -13.8, 15.0, 0, 1.15);
-    placeStatic('water_gallon', 12.6, -13.6, 0, 1.2, false, 0, 0.88);
+    placeStatic('water_gallon', -13.8, -14.5, 0, 1.15, false, 0, 0.06, false);
+    placeStatic('water_gallon', -13.8, 15.0, 0, 1.15, false, 0, 0.06, false);
+    placeStatic('water_gallon', 12.6, -13.6, 0, 1.2, false, 0, 0.88, false);
   } else if (key === 'gas_cylinder') {
-    placeStatic('gas_cylinder', -13.2, -14.5, 0, 1.15);
-    placeStatic('gas_cylinder', -13.2, 15.0, 0, 1.15);
-    placeStatic('gas_cylinder', 12.1, -14.0, 0, 1.2);
+    placeStatic('gas_cylinder', -13.2, -14.5, 0, 1.15, false, 0, 0.06, false);
+    placeStatic('gas_cylinder', -13.2, 15.0, 0, 1.15, false, 0, 0.06, false);
+    placeStatic('gas_cylinder', 12.1, -14.0, 0, 1.2, false, 0, 0.06, false);
   } else if (key === 'noodle_cup') {
-    placeStatic('noodle_cup', 13.6, -13.6, 0, 1.8, false, 0, 0.94);
-    placeStatic('noodle_cup', 13.9, -13.6, 0.5, 1.8, false, 0, 0.94);
+    placeStatic('noodle_cup', 13.6, -13.6, 0, 1.8, false, 0, 0.94, false);
+    placeStatic('noodle_cup', 13.9, -13.6, 0.5, 1.8, false, 0, 0.94, false);
   } else if (key === 'iced_tea') {
-    placeStatic('iced_tea', 14.4, -13.6, 0, 1.7, false, 0, 0.94);
+    placeStatic('iced_tea', 14.4, -13.6, 0, 1.7, false, 0, 0.94, false);
   } else if (key === 'tea_bottle') {
-    placeStatic('tea_bottle', 14.8, -13.6, 0, 1.7, false, 0, 0.94);
+    placeStatic('tea_bottle', 14.8, -13.6, 0, 1.7, false, 0, 0.94, false);
   } else if (key === 'chili_sauce') {
-    placeStatic('chili_sauce', 15.2, -13.6, 0, 1.7, false, 0, 0.94);
+    placeStatic('chili_sauce', 15.2, -13.6, 0, 1.7, false, 0, 0.94, false);
   } else if (key === 'angkot') {
     for (const cfg of [{ axis: 'z', lane: 2.3, pos: -38, dir: 1, speed: 5.5 }, { axis: 'x', lane: -2.3, pos: 38, dir: -1, speed: 5.0 }]) {
       const clone = loadedGltfs.angkot.scene.clone(true);
-      enhancePBR(clone);
+      enhancePBR(clone, true);
       const wheels = [];
       clone.traverse((n) => { if ((n.name || '').toLowerCase().includes('wheel')) wheels.push(n); });
       const wrap = normalizeModel(clone, true);
@@ -748,7 +749,6 @@ async function loadAllAssetsProgressive() {
   const pctEl = document.getElementById('load-pct');
   const streamBadge = document.getElementById('stream-badge');
 
-  // Stage 1: Load ONLY the 4 essential spawn models so players enter the game FAST!
   let coreDone = 0;
   await Promise.all(
     CORE_ASSETS.map(([key, file]) =>
@@ -775,9 +775,8 @@ async function loadAllAssetsProgressive() {
   applyTimePreset(0);
   state.ready = true;
   document.getElementById('loading-overlay').classList.add('hidden');
-  showToast('🛵 Siap main! Bangunan kota sedang dimuat di latar belakang...');
+  showToast('🌆 Senja Cinematic siap! Naik motor & boncengan yuk.');
 
-  // Stage 2: Stream remaining city buildings & props silently in background
   streamBadge.style.display = 'block';
   let bgDone = 0;
   await Promise.all(
@@ -802,8 +801,23 @@ async function loadAllAssetsProgressive() {
 }
 
 // ============================================================================
-// 6. COLLISION, TOUCH CONTROLS & KEYBOARD FALLBACK
+// 7. COLLISION, TOUCH CONTROLS, FULLSCREEN LANDSCAPE & KEYBOARD FALLBACK
 // ============================================================================
+async function enterFullscreenLandscape() {
+  try {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen();
+    }
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock('landscape');
+    }
+  } catch {
+    showToast('📱 Putar HP ke posisi miring (Landscape) untuk layar penuh.');
+  }
+}
+document.getElementById('btn-fullscreen').addEventListener('click', enterFullscreenLandscape);
+document.getElementById('btn-force-fs').addEventListener('click', enterFullscreenLandscape);
+
 function resolveMove(ent, dx, dz, radius) {
   let nx = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, ent.x + dx));
   let nz = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, ent.z + dz));
@@ -856,8 +870,8 @@ window.addEventListener('pointermove', (e) => {
     const dy = e.clientY - cam.lastY;
     cam.lastX = e.clientX;
     cam.lastY = e.clientY;
-    cam.yaw -= dx * 0.0085;
-    cam.pitch = Math.max(0.14, Math.min(0.85, cam.pitch + dy * 0.006));
+    cam.yaw -= dx * 0.0075;
+    cam.pitch = Math.max(0.12, Math.min(0.78, cam.pitch + dy * 0.0055));
     cam.idleSinceDrag = 0;
   }
 });
@@ -904,7 +918,7 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => { input.keys[e.key.toLowerCase()] = false; });
 
 // ============================================================================
-// 7. HUD, INTERACTIONS, GRAPHICS QUALITY & IN-GAME PHONE
+// 8. HUD, INTERACTIONS & MOODY CINEMATIC TIME PRESETS
 // ============================================================================
 const toastEl = document.getElementById('toast');
 let toastTimer = null;
@@ -929,7 +943,8 @@ function updateHUDStatic() {
 
   document.getElementById('walk-row').style.display = state.riding ? 'none' : 'flex';
   document.getElementById('drive-row').style.display = state.riding ? 'flex' : 'none';
-  document.getElementById('speedo').style.display = state.riding ? 'block' : 'none';
+  document.getElementById('speedo').style.display = state.riding ? 'flex' : 'none';
+  document.getElementById('cam-hint').style.display = state.riding ? 'none' : 'block';
 }
 
 function toggleMount() {
@@ -971,7 +986,7 @@ function toggleBonceng() {
       if (bike.deliveryBag) bike.deliveryBag.visible = false;
       state.love = Math.min(100, state.love + 4);
       state.heartTimer = 2.4;
-      showToast('❤️ Pasangan naik boncengan! Yuk antar ke Kantin SMP atau Kopi Tuku.');
+      showToast('❤️ Pasangan naik boncengan! Yuk keliling kota sore ini.');
       updateHUDStatic();
     }
   } else {
@@ -995,8 +1010,8 @@ function handleInteractOrBonceng() {
     me.talkTimer = 2.4;
     p.talkTimer = 2.4;
     const lines = [
-      '❤️ "Semangat kerjanya ya hari ini!"',
-      '❤️ "Nanti sore kita beli Kopi Tuku bareng yuk!"',
+      '❤️ "Sore ini adem banget ya, yuk boncengan!"',
+      '❤️ "Mampir beli Kopi Tuku dulu yuk sebelum pulang!"',
       '❤️ "Hati-hati di jalan ya, jangan ngebut!"',
     ];
     showToast(lines[Math.floor(Math.random() * lines.length)]);
@@ -1035,11 +1050,11 @@ document.getElementById('btn-bonceng').addEventListener('click', toggleBonceng);
 document.getElementById('btn-interact').addEventListener('click', handleInteractOrBonceng);
 document.getElementById('btn-switch').addEventListener('click', switchRole);
 
-// In-Game Phone
+// In-Game Phone Side Panel
 const phoneModal = document.getElementById('phone-modal');
 const chatList = document.getElementById('chat-list');
 const messages = [
-  { who: 'partner', name: 'Sayang ❤️', text: 'Pagi mas! Aku udah siap di depan rumah, anterin ke Kantin SMP yuk 🛵' },
+  { who: 'partner', name: 'Sayang ❤️', text: 'Sore mas! Langitnya adem banget nih, boncengan jalan-jalan yuk 🛵' },
 ];
 function renderChats() {
   chatList.innerHTML = messages.map((m) => `
@@ -1104,7 +1119,7 @@ document.querySelectorAll('.q-btn').forEach((b) => b.addEventListener('click', (
     state.love = Math.min(100, state.love + 6);
     state.heartTimer = 2.6;
     updateHUDStatic();
-    setTimeout(() => { addMsg('partner', pName, 'Aku juga kangen! Nanti sore ngopi di Kopi Tuku ya ☕💕'); }, 450);
+    setTimeout(() => { addMsg('partner', pName, 'Aku juga kangen! Ngopi di Kopi Tuku yuk ☕💕'); }, 450);
   }
 }));
 
@@ -1143,30 +1158,28 @@ function renderMapTab() {
   }));
 }
 
+// 3 Moody Cinematic Presets (All darker, atmospheric, high-contrast — never washed-out!)
 const TIME_PRESETS = [
   {
-    name: 'Pagi Cerah', mins: 7 * 60 + 30,
-    zenith: '#1a6ed8', horizon: '#bde7ff', ground: '#6d8d58', fogCol: '#a9dcf8', fog: 0.0045,
-    sunCol: '#fff2d6', sunInt: 2.45, hemiSky: '#d8f0ff', hemiGnd: '#5c7548', hemiInt: 0.9,
-    sunOff: new THREE.Vector3(24, 34, 18), night: 0.0, lampInt: 0.0, exposure: 1.08,
+    name: 'Senja Cinematic', mins: 17 * 60 + 20,
+    zenith: '#131b36', horizon: '#b55c3c', ground: '#1d202b', fogCol: '#382f3f', fog: 0.0068,
+    sunCol: '#ffa860', sunInt: 1.9, hemiSky: '#5e78ad', hemiGnd: '#232730', hemiInt: 0.52,
+    sunOff: new THREE.Vector3(-32, 13, 22), night: 0.28, lampInt: 11.0, bikeLight: 9.0,
+    cloudCol: '#d99a78', cloudOp: 0.72, exposure: 0.86,
   },
   {
-    name: 'Siang Terik', mins: 12 * 60 + 15,
-    zenith: '#0f5ec9', horizon: '#8fd3fb', ground: '#668750', fogCol: '#8fd3fb', fog: 0.0040,
-    sunCol: '#ffffff', sunInt: 2.7, hemiSky: '#e0f2fe', hemiGnd: '#6b7e58', hemiInt: 1.0,
-    sunOff: new THREE.Vector3(12, 44, 10), night: 0.0, lampInt: 0.0, exposure: 1.06,
+    name: 'Mendung Syahdu', mins: 15 * 60 + 30,
+    zenith: '#1f2d42', horizon: '#5a6e82', ground: '#212933', fogCol: '#3d4c5c', fog: 0.0062,
+    sunCol: '#d7e4f2', sunInt: 1.45, hemiSky: '#7d94ad', hemiGnd: '#273036', hemiInt: 0.62,
+    sunOff: new THREE.Vector3(24, 28, 16), night: 0.05, lampInt: 4.5, bikeLight: 4.0,
+    cloudCol: '#8b99a8', cloudOp: 0.82, exposure: 0.84,
   },
   {
-    name: 'Sore Golden Hour', mins: 17 * 60 + 15,
-    zenith: '#3b3c7d', horizon: '#ff9654', ground: '#6e5245', fogCol: '#f7a570', fog: 0.0062,
-    sunCol: '#ffb974', sunInt: 2.6, hemiSky: '#ffc896', hemiGnd: '#4f3c3e', hemiInt: 0.78,
-    sunOff: new THREE.Vector3(-34, 14, 22), night: 0.12, lampInt: 6.0, exposure: 1.05,
-  },
-  {
-    name: 'Malam Kota', mins: 20 * 60 + 30,
-    zenith: '#060c1f', horizon: '#172546', ground: '#101828', fogCol: '#111c36', fog: 0.0085,
-    sunCol: '#93c5fd', sunInt: 0.65, hemiSky: '#3b5280', hemiGnd: '#172033', hemiInt: 0.52,
-    sunOff: new THREE.Vector3(-18, 32, -20), night: 1.0, lampInt: 18.0, exposure: 0.95,
+    name: 'Malam Neon Kota', mins: 20 * 60 + 45,
+    zenith: '#050914', horizon: '#121d38', ground: '#0a0f1c', fogCol: '#0d1529', fog: 0.0092,
+    sunCol: '#7aa2d8', sunInt: 0.58, hemiSky: '#2a3d66', hemiGnd: '#101522', hemiInt: 0.42,
+    sunOff: new THREE.Vector3(-18, 30, -22), night: 1.0, lampInt: 19.0, bikeLight: 16.0,
+    cloudCol: '#1e293b', cloudOp: 0.32, exposure: 0.88,
   },
 ];
 
@@ -1184,8 +1197,8 @@ function applyTimePreset(idx) {
   skyUniforms.uSunDir.value.copy(sunDir);
   skyUniforms.uNight.value = tp.night;
 
-  cloudMat.color.set(tp.night > 0.5 ? '#334155' : tp.night > 0.05 ? '#fed7aa' : '#ffffff');
-  cloudMat.opacity = tp.night > 0.5 ? 0.35 : 0.88;
+  cloudMat.color.set(tp.cloudCol);
+  cloudMat.opacity = tp.cloudOp;
 
   scene.fog.color.set(tp.fogCol);
   scene.fog.density = tp.fog;
@@ -1196,25 +1209,12 @@ function applyTimePreset(idx) {
   hemiLight.intensity = tp.hemiInt;
   renderer.toneMappingExposure = tp.exposure;
 
-  for (const pt of nightLights) pt.intensity = tp.lampInt;
-  for (const bm of lampBulbs) bm.emissiveIntensity = tp.lampInt > 0 ? 1.8 : 0.25;
+  bikeHeadlight.intensity = tp.bikeLight;
+  for (const pt of lampLights) pt.intensity = tp.lampInt;
+  for (const bm of lampBulbs) bm.emissiveIntensity = tp.lampInt > 6 ? 2.1 : 0.7;
 
   buildOutdoorEnvMap(tp.zenith, tp.horizon, tp.ground, tp.sunCol, sunDir);
   document.getElementById('opt-time-desc').textContent = `Saat ini: ${tp.name}`;
-}
-
-function toggleGraphicsQuality() {
-  isHD = !isHD;
-  renderer.setPixelRatio(isHD ? Math.min(window.devicePixelRatio || 1, 2) : Math.min(window.devicePixelRatio || 1, 1.25));
-  sunLight.shadow.mapSize.set(isHD ? 2048 : 1024, isHD ? 2048 : 1024);
-  if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
-  cloudGroup.visible = isHD;
-  handleResize();
-  document.getElementById('opt-gfx-desc').textContent = isHD
-    ? 'Saat ini: HD (Bayangan 2K & Refleksi)'
-    : 'Saat ini: Ringan (Hemat Baterai & FPS Tinggi)';
-  document.getElementById('opt-toggle-gfx').textContent = isHD ? 'HD' : 'Ringan';
-  showToast(isHD ? '✨ Mode Grafik HD aktif!' : '⚡ Mode Grafik Ringan aktif!');
 }
 
 document.getElementById('opt-switch-role').addEventListener('click', () => { switchRole(); togglePhone(); });
@@ -1222,9 +1222,8 @@ document.getElementById('opt-cycle-time').addEventListener('click', () => {
   state.timePreset = (state.timePreset + 1) % TIME_PRESETS.length;
   state.timeMinutes = TIME_PRESETS[state.timePreset].mins;
   applyTimePreset(state.timePreset);
-  showToast(`🌤️ Waktu diubah ke ${TIME_PRESETS[state.timePreset].name}`);
+  showToast(`🎬 Suasana: ${TIME_PRESETS[state.timePreset].name}`);
 });
-document.getElementById('opt-toggle-gfx').addEventListener('click', toggleGraphicsQuality);
 document.getElementById('opt-recall-bike').addEventListener('click', () => {
   const me = getActiveChar();
   bike.x = me.x + 2.2; bike.z = me.z; bike.speed = 0;
@@ -1233,7 +1232,7 @@ document.getElementById('opt-recall-bike').addEventListener('click', () => {
 });
 
 // ============================================================================
-// 8. FLOATING 3D LABELS & MINIMAP RADAR
+// 9. FLOATING 3D LABELS & MINIMAP RADAR
 // ============================================================================
 const labelsLayer = document.getElementById('labels-layer');
 const labelNodes = {};
@@ -1261,7 +1260,7 @@ const mm = mmCanvas.getContext('2d');
 function drawMinimap() {
   const W = mmCanvas.width, H = mmCanvas.height, cx = W / 2, cy = H / 2;
   mm.clearRect(0, 0, W, H);
-  mm.fillStyle = '#1e293b';
+  mm.fillStyle = '#0f172a';
   mm.fillRect(0, 0, W, H);
 
   const focus = state.riding ? bike : getActiveChar();
@@ -1270,7 +1269,7 @@ function drawMinimap() {
   mm.translate(cx, cy);
   mm.rotate(cam.yaw - Math.PI);
 
-  mm.fillStyle = '#475569';
+  mm.fillStyle = '#334155';
   mm.fillRect((-focus.x - 4.8) * scale, (-focus.z - 62) * scale, 9.6 * scale, 124 * scale);
   mm.fillRect((-focus.x - 62) * scale, (-focus.z - 4.8) * scale, 124 * scale, 9.6 * scale);
 
@@ -1303,7 +1302,7 @@ function drawMinimap() {
 }
 
 // ============================================================================
-// 9. RESIZE & MAIN LOOP
+// 10. RESIZE & MAIN LOOP
 // ============================================================================
 function handleResize() {
   const w = Math.max(1, stageEl.clientWidth);
@@ -1332,7 +1331,6 @@ function animate(now) {
     fpsCount = 0; fpsTimer = 0;
   }
 
-  // Drift clouds gently
   for (const cl of cloudClusters) {
     cl.mesh.position.x += cl.speed * dt;
     if (cl.mesh.position.x > 110) cl.mesh.position.x = -110;
@@ -1561,18 +1559,17 @@ function animate(now) {
   beaconDiamond.position.y = 3.0 + Math.sin(t * 3.2) * 0.35;
   beaconDiamond.rotation.y = t * 1.8;
 
-  // Dynamic tight shadow frustum following the player for razor-sharp HD shadows!
+  // Tight dynamic shadow frustum following the player
   sunLight.position.set(focus.x + activeSunOffset.x, activeSunOffset.y, focus.z + activeSunOffset.z);
   sunLight.target.position.set(focus.x, 0, focus.z);
   sunLight.target.updateMatrixWorld();
 
-  // Keep sky dome centered on camera
   skyDome.position.copy(camera.position);
 
-  // GTA Third-Person Camera
-  const desiredDist = state.riding ? 7.6 : 5.6;
+  // Landscape GTA Third-Person Camera (closer & cinematic!)
+  const desiredDist = state.riding ? 6.6 : 4.9;
   cam.dist += (desiredDist - cam.dist) * Math.min(1, dt * 5);
-  const targetY = state.riding ? 1.45 : 1.38;
+  const targetY = state.riding ? 1.38 : 1.34;
   cam.target.x += (focus.x - cam.target.x) * Math.min(1, dt * 10);
   cam.target.y += (targetY - cam.target.y) * Math.min(1, dt * 10);
   cam.target.z += (focus.z - cam.target.z) * Math.min(1, dt * 10);
@@ -1588,28 +1585,26 @@ function animate(now) {
 
   renderer.render(scene, camera);
 
-  // Floating 3D labels
+  // Floating 3D labels (kept cleanly inside Landscape safe band)
   const stageW = stageEl.clientWidth, stageH = stageEl.clientHeight;
   for (const z of ZONES) {
-    const p2 = project3D(z.x, 4.6, z.z, stageW, stageH);
+    const p2 = project3D(z.x, 4.4, z.z, stageW, stageH);
     const dist = Math.hypot(focus.x - z.x, focus.z - z.z);
     const el = labelNodes[z.id];
-    if (p2 && dist < 52 && p2.y > 165 && p2.y < stageH - 145) {
+    if (p2 && dist < 52 && p2.y > 76 && p2.y < stageH - 96 && p2.x > 80 && p2.x < stageW - 115) {
       el.style.display = 'flex';
-      const half = Math.max(54, (el.offsetWidth || 120) * 0.5) + 8;
-      el.style.left = `${Math.max(half, Math.min(stageW - half, p2.x))}px`;
+      el.style.left = `${p2.x}px`;
       el.style.top = `${p2.y}px`;
     } else {
       el.style.display = 'none';
     }
   }
   if (!state.partnerOnBike) {
-    const p2 = project3D(partner.x, 2.05, partner.z, stageW, stageH);
+    const p2 = project3D(partner.x, 2.0, partner.z, stageW, stageH);
     const dist = Math.hypot(focus.x - partner.x, focus.z - partner.z);
-    if (p2 && dist < 48 && p2.y > 165 && p2.y < stageH - 130) {
+    if (p2 && dist < 44 && p2.y > 76 && p2.y < stageH - 96 && p2.x > 60 && p2.x < stageW - 110) {
       partnerNode.style.display = 'flex';
-      const half = Math.max(46, (partnerNode.offsetWidth || 96) * 0.5) + 8;
-      partnerNode.style.left = `${Math.max(half, Math.min(stageW - half, p2.x))}px`;
+      partnerNode.style.left = `${p2.x}px`;
       partnerNode.style.top = `${p2.y}px`;
     } else {
       partnerNode.style.display = 'none';
