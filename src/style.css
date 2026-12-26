@@ -204,6 +204,22 @@ html, body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+#stream-badge {
+  position: absolute;
+  top: 146px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #bae6fd;
+  pointer-events: none;
+  z-index: 12;
+  display: none;
+}
 #toast {
   position: absolute;
   top: 150px;
